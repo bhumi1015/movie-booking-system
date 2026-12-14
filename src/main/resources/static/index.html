@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Movie Ticket Booking</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 600px; margin: 40px auto; padding: 0 16px; background: #0f172a; color: #f8fafc; }
+    .card { background: #1e293b; padding: 20px; border-radius: 12px; margin-bottom: 20px; }
+    .seats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 16px 0; }
+    button.seat { padding: 12px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; background: #22c55e; color: #052e16; }
+    button.seat.booked { background: #475569; color: #94a3b8; cursor: not-allowed; }
+    button.seat.selected { outline: 3px solid #facc15; }
+    input, button.book-btn { width: 100%; padding: 10px; margin-top: 8px; border-radius: 8px; border: none; box-sizing: border-box; }
+    button.book-btn { background: #3b82f6; color: white; font-weight: bold; cursor: pointer; margin-top: 14px; }
+    #msg { margin-top: 12px; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2 id="movieTitle">Loading movie...</h2>
+    <p id="showInfo"></p>
+    <div class="seats" id="seatGrid"></div>
+    <input id="name" placeholder="Your Name (e.g., Bhumi)" />
+    <input id="email" placeholder="Your Email (e.g., bhumi@example.com)" />
+    <button class="book-btn" onclick="bookSelectedSeat()">Book Selected Seat</button>
+    <p id="msg"></p>
+  </div>
+
+  <script>
+    let selectedSeatId = null;
+
+    async function loadShow() {
+      const movies = await (await fetch('/api/movies')).json();
+      const movie = movies[0];
+      const shows = await (await fetch(`/api/movies/${movie.id}/shows`)).json();
+      const show = shows[0];
+
+      document.getElementById('movieTitle').innerText = `${movie.title} (${movie.genre})`;
+      document.getElementById('showInfo').innerText = `${show.screenName} • ₹${show.ticketPrice}`;
+      loadSeats(show.id);
+    }
+
+    async function loadSeats(showId) {
+      const availableSeats = await (await fetch(`/api/shows/${showId}/seats`)).json();
+      const availableIds = new Set(availableSeats.map(s => s.id));
+      const grid = document.getElementById('seatGrid');
+      grid.innerHTML = '';
+
+      for (let id = 1; id <= 10; id++) {
+        const btn = document.createElement('button');
+        btn.innerText = 'A' + id;
+        btn.className = 'seat' + (availableIds.has(id) ? '' : ' booked');
+        btn.disabled = !availableIds.has(id);
+        btn.onclick = () => {
+          selectedSeatId = id;
+          document.querySelectorAll('.seat').forEach(b => b.classList.remove('selected'));
+          btn.classList.add('selected');
+        };
+        grid.appendChild(btn);
+      }
+    }
+
+    async function bookSelectedSeat() {
+      const msg = document.getElementById('msg');
+      if (!selectedSeatId) return msg.innerText = 'Please select a green seat first.';
+      const res = await fetch('/api/bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          seatId: selectedSeatId,
+          customerName: document.getElementById('name').value,
+          customerEmail: document.getElementById('email').value
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        msg.style.color = '#4ade80';
+        msg.innerText = `Booked Seat ${data.seat.seatNumber} for ${data.customerName}!`;
+        selectedSeatId = null;
+        loadSeats(1);
+      } else {
+        msg.style.color = '#f87171';
+        msg.innerText = data.error;
+      }
+    }
+    loadShow();
+  </script>
+</body>
+</html>
